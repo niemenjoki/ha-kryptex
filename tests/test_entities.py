@@ -13,6 +13,7 @@ from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
 from custom_components.kryptex import async_remove_config_entry_device
 from custom_components.kryptex.const import DOMAIN
+from custom_components.kryptex.coordinator import FAILURES_BEFORE_UNAVAILABLE
 
 from .conftest import BASE, load, make_entry
 
@@ -281,6 +282,52 @@ async def test_pc_off_at_startup_then_on(hass, aioclient_mock, config_entry):
     await refresh(hass)
     assert state(hass, f"switch.{MAIN}_kryptex_app").state == STATE_ON
     assert state(hass, f"sensor.{GPU}_temperature").state == "83.0"
+
+
+async def test_short_outage_keeps_the_last_values(hass, aioclient_mock, config_entry):
+    aioclient_mock.get(f"{BASE}/status", json=load("status_mining.json"))
+    await setup(hass, config_entry)
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(f"{BASE}/status", exc=TimeoutError())
+    for _ in range(FAILURES_BEFORE_UNAVAILABLE - 1):
+        await refresh(hass)
+        assert state(hass, f"switch.{MAIN}_kryptex_app").state == STATE_ON
+        assert state(hass, f"sensor.{GPU}_temperature").state == "83.0"
+    await refresh(hass)
+    assert state(hass, f"switch.{MAIN}_kryptex_app").state == STATE_UNAVAILABLE
+    # A timeout has no message of its own: the error names its type instead of being blank.
+    assert "TimeoutError" in str(config_entry.runtime_data.last_exception)
+
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(f"{BASE}/status", json=load("status_mining.json"))
+    await refresh(hass)
+    assert state(hass, f"switch.{MAIN}_kryptex_app").state == STATE_ON
+    # The count starts again after an answer: one more failure keeps the values.
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(f"{BASE}/status", exc=ClientConnectionError())
+    await refresh(hass)
+    assert state(hass, f"switch.{MAIN}_kryptex_app").state == STATE_ON
+
+
+async def test_unknown_running_keeps_the_last_state(hass, aioclient_mock, config_entry):
+    aioclient_mock.get(f"{BASE}/status", json=load("status_mining.json"))
+    await setup(hass, config_entry)
+    unknown = {**load("status_mining.json"), "running": None}
+    for _ in range(FAILURES_BEFORE_UNAVAILABLE - 1):
+        await poll(hass, aioclient_mock, unknown)
+        assert state(hass, f"binary_sensor.{MAIN}_app_running").state == STATE_ON
+        assert state(hass, f"binary_sensor.{MAIN}_mining").state == STATE_ON
+        assert state(hass, f"switch.{MAIN}_kryptex_app").state == STATE_ON
+    # Unknown for longer: the PC cannot tell (not Windows, or the reading keeps failing).
+    await poll(hass, aioclient_mock, unknown)
+    assert state(hass, f"binary_sensor.{MAIN}_app_running").state == STATE_UNAVAILABLE
+    assert state(hass, f"switch.{MAIN}_kryptex_app").state == STATE_UNAVAILABLE
+
+    await poll(hass, aioclient_mock, load("status_stopped.json"))
+    assert state(hass, f"binary_sensor.{MAIN}_app_running").state == STATE_OFF
+    # The count starts again after a known state.
+    await poll(hass, aioclient_mock, {**load("status_stopped.json"), "running": None})
+    assert state(hass, f"binary_sensor.{MAIN}_app_running").state == STATE_OFF
 
 
 async def test_rejected_key_starts_reauth(hass, aioclient_mock, config_entry):

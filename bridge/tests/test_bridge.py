@@ -320,6 +320,30 @@ class HttpTests(unittest.TestCase):
         self.assertEqual(len(body["service"]["devices"]), 3)
         self.assertEqual(body["estimate"]["daily_usd"], 0.8)
 
+    def test_is_running_compares_image_names(self):
+        with mock.patch.object(kb, "process_names", return_value={"system", "kryptex.exe"}):
+            self.assertIs(kb.is_running("Kryptex.exe"), True)
+            self.assertIs(kb.is_running("other.exe"), False)
+        with mock.patch.object(kb, "process_names", return_value=None):
+            self.assertIsNone(kb.is_running("Kryptex.exe"))
+
+    @unittest.skipUnless(sys.platform == "win32", "Windows process snapshot")
+    def test_process_names_on_windows(self):
+        names = kb.process_names()
+        self.assertIn(Path(sys.executable).name.lower(), names)
+
+    @unittest.skipIf(sys.platform == "win32", "not Windows")
+    def test_process_names_elsewhere(self):
+        self.assertIsNone(kb.process_names())
+
+    def test_status_does_not_ask_the_service_while_kryptex_is_closed(self):
+        with mock.patch.object(kb, "is_running", return_value=False):
+            status, body = self.request("/status")
+        self.assertEqual((status, body["running"]), (200, False))
+        self.assertEqual(body["service"]["error"], "not_running")
+        self.assertEqual(self.fake.requests, [])
+        self.assertTrue(body["balance"]["ok"])
+
     def test_no_income_while_paused(self):
         # Kryptex keeps the last hashrates in its database for a while after a pause: the bridge must not report
         # them as income now. The estimate stays.

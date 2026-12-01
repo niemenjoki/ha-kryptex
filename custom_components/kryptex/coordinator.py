@@ -20,6 +20,11 @@ _LOGGER = logging.getLogger(__name__)
 
 type KryptexConfigEntry = ConfigEntry[KryptexCoordinator]
 
+# A failed poll keeps the last answer, so a short network or PC hiccup (a busy PC can miss a few polls) does not make
+# every entity unavailable. The entities become unavailable at this many failed polls in a row, about five minutes
+# (the PC really is off or unreachable).
+FAILURES_BEFORE_UNAVAILABLE = 5
+
 # Mining power is the median of this many samples, one per poll, taken only while Kryptex mines.
 POWER_SAMPLES = 60
 STORAGE_VERSION = 1
@@ -30,7 +35,7 @@ def storage(hass: HomeAssistant, entry_id: str) -> Store[dict[str, Any]]:
 
 
 class KryptexCoordinator(DataUpdateCoordinator[dict[str, Any]]):
-    """When the PC is off the update fails and the entities become unavailable."""
+    """When the PC is off the update fails, and after FAILURES_BEFORE_UNAVAILABLE polls the entities are unavailable."""
 
     config_entry: KryptexConfigEntry
 
@@ -40,6 +45,8 @@ class KryptexCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._store = storage(hass, entry.entry_id)
         self._power_samples: list[float] = []
         self._was_mining = False
+        self._failures = 0
+        self._unknown_running = 0
 
     async def async_load(self) -> None:
         """Mining power samples survive a restart, so the profitability works while Kryptex is paused."""
@@ -55,7 +62,23 @@ class KryptexCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             raise ConfigEntryAuthFailed(str(error)) from error
         except KryptexError as error:
             self._was_mining = False
+            self._failures += 1
+            if self.data is not None and self._failures < FAILURES_BEFORE_UNAVAILABLE:
+                _LOGGER.debug("Keeping the last answer after failed poll %s of %s: %s",
+                              self._failures, FAILURES_BEFORE_UNAVAILABLE, error)
+                return self.data
             raise UpdateFailed(str(error)) from error
+        self._failures = 0
+        if data.get("running") is None and self.data and self.data.get("running") is not None:
+            # The PC could not tell whether Kryptex runs (a busy PC now and then). Keep the last known state for a
+            # few polls, like a failed poll, so the app and mining entities do not flicker unavailable.
+            self._unknown_running += 1
+            if self._unknown_running < FAILURES_BEFORE_UNAVAILABLE:
+                _LOGGER.debug("Keeping the last running state, unknown %s of %s",
+                              self._unknown_running, FAILURES_BEFORE_UNAVAILABLE)
+                data = {**data, "running": self.data["running"]}
+        else:
+            self._unknown_running = 0
         mining = is_mining(data)
         # A sample is taken only when Kryptex mined at this poll and the previous one (60 s apart), so the power
         # of starting up or of a pause that just began is not counted.

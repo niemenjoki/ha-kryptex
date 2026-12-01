@@ -31,7 +31,7 @@ from urllib.parse import urlsplit
 import urllib.error
 import urllib.request
 
-VERSION = "1.0.0"
+VERSION = "1.0.1"
 LOG = logging.getLogger("kryptex_bridge")
 
 MAX_MEASUREMENT_AGE_SECONDS = 120
@@ -443,17 +443,56 @@ def read_service(service: KryptexService, database: Path) -> dict:
 
 # --- Process control --------------------------------------------------------------------------------------------
 
-def is_running(process_name: str) -> bool | None:
+def process_names() -> set[str] | None:
+    """Image names of the running processes in lower case, or None when they cannot be read.
+
+    Read from a Windows process snapshot. tasklist took over ten seconds now and then on a busy mining PC.
+    """
     if os.name != "nt":
         return None
+    import ctypes
+    from ctypes import wintypes
+
+    class ProcessEntry(ctypes.Structure):  # PROCESSENTRY32W
+        _fields_ = [
+            ("dwSize", wintypes.DWORD), ("cntUsage", wintypes.DWORD), ("th32ProcessID", wintypes.DWORD),
+            ("th32DefaultHeapID", ctypes.c_size_t), ("th32ModuleID", wintypes.DWORD), ("cntThreads", wintypes.DWORD),
+            ("th32ParentProcessID", wintypes.DWORD), ("pcPriClassBase", ctypes.c_long), ("dwFlags", wintypes.DWORD),
+            ("szExeFile", ctypes.c_wchar * 260),
+        ]
+
     try:
-        output = subprocess.run(
-            ["tasklist", "/FI", f"IMAGENAME eq {process_name}", "/NH", "/FO", "CSV"],
-            capture_output=True, text=True, timeout=10, creationflags=NO_WINDOW,
-        ).stdout
-    except (OSError, subprocess.SubprocessError):
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.CreateToolhelp32Snapshot.argtypes = [wintypes.DWORD, wintypes.DWORD]
+        kernel32.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+        kernel32.Process32FirstW.argtypes = [wintypes.HANDLE, ctypes.POINTER(ProcessEntry)]
+        kernel32.Process32FirstW.restype = wintypes.BOOL
+        kernel32.Process32NextW.argtypes = [wintypes.HANDLE, ctypes.POINTER(ProcessEntry)]
+        kernel32.Process32NextW.restype = wintypes.BOOL
+        kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+        snapshot = kernel32.CreateToolhelp32Snapshot(0x2, 0)  # TH32CS_SNAPPROCESS
+        if not snapshot or snapshot == wintypes.HANDLE(-1).value:
+            return None
+        try:
+            entry = ProcessEntry()
+            entry.dwSize = ctypes.sizeof(ProcessEntry)
+            names = set()
+            more = kernel32.Process32FirstW(snapshot, ctypes.byref(entry))
+            while more:
+                names.add(entry.szExeFile.lower())
+                more = kernel32.Process32NextW(snapshot, ctypes.byref(entry))
+        finally:
+            kernel32.CloseHandle(snapshot)
+    except (OSError, AttributeError, ValueError):
         return None
-    return f'"{process_name.lower()}"' in output.lower()
+    return names or None  # Windows always has processes: an empty list means the reading failed.
+
+
+def is_running(process_name: str) -> bool | None:
+    names = process_names()
+    if names is None:
+        return None
+    return process_name.lower() in names
 
 
 def run_command(command: list[str], detached: bool) -> dict:
@@ -492,9 +531,15 @@ class Bridge:
         return safe_read(read_profitability, self.database)
 
     def status(self) -> dict:
-        service = read_service(self.service, self.database)
+        running = is_running(self.config["process_name"])
+        if running is False:
+            # The service port is closed while Kryptex is closed, and Windows takes about two seconds to refuse a local
+            # connection. Not asking keeps /status fast then.
+            service = {"ok": False, "error": "not_running", "message": "Kryptex is not running."}
+        else:
+            service = read_service(self.service, self.database)
         return {
-            "ok": True, "version": VERSION, "running": is_running(self.config["process_name"]),
+            "ok": True, "version": VERSION, "running": running,
             "profitability": self.profitability(paused=service.get("paused") is True),
             "estimate": safe_read(read_estimate, self.database),
             "balance": safe_read(read_balance, self.database),

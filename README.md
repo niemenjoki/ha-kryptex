@@ -71,7 +71,9 @@ device that Kryptex no longer lists becomes unavailable and can be deleted from 
 The hashrate unit follows the value, like in the Kryptex app (kH/s on a CPU, up to TH/s on some GPU algorithms),
 because Kryptex can switch algorithms. The value in H/s is in the attribute `hashrate_h_s`.
 
-When the PC is off, all entities are unavailable. The integration does not block Home Assistant startup.
+When the PC is off, all entities are unavailable. Short outages (a busy PC can miss a few polls) keep the last values:
+the entities become unavailable after five failed polls in a row, about five minutes. The integration does not block
+Home Assistant startup.
 
 ### Why updates are installed at the PC
 
@@ -88,9 +90,9 @@ Do these on the mining PC, signed in as the Windows user who runs Kryptex:
 
 1. Open the [latest release](https://github.com/niemenjoki/ha-kryptex/releases/latest) and under **Assets** click
    **Source code (zip)**. This bridge matches the integration version that HACS installs.
-2. In your Downloads folder, right-click the file, for example `ha-kryptex-1.0.0.zip` → **Extract All** →
+2. In your Downloads folder, right-click the file, for example `ha-kryptex-1.0.1.zip` → **Extract All** →
    **Extract**.
-3. Open the extracted folder and inside it the `bridge` folder. Windows may put a second `ha-kryptex-1.0.0` folder
+3. Open the extracted folder and inside it the `bridge` folder. Windows may put a second `ha-kryptex-1.0.1` folder
    inside the first one: open it too.
 4. Double-click **`install.cmd`**. Windows asks for administrator rights (needed for the firewall rule and for
    starting and closing Kryptex, which runs as administrator): click Yes.
@@ -102,7 +104,7 @@ Lost the address, port or key? Run `install.cmd` again: it shows them again and 
 kept).
 
 If you use git: `git clone https://github.com/niemenjoki/ha-kryptex`, check out the release you installed in HACS
-(for example `git checkout v1.0.0`) and run `bridge\install.cmd`. To update, `git fetch --tags` and check out the
+(for example `git checkout v1.0.1`) and run `bridge\install.cmd`. To update, `git fetch --tags` and check out the
 new release tag.
 
 To update the bridge later, download the new release's **Source code (zip)** and run `install.cmd` again. The API

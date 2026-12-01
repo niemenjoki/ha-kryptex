@@ -37,7 +37,9 @@ class KryptexBridgeClient:
                     raise KryptexAuthError("The bridge rejected the API key.")
                 body = await response.json(content_type=None)
         except (aiohttp.ClientError, asyncio.TimeoutError, ValueError) as error:
-            raise KryptexConnectionError(f"No valid answer from the bridge: {error}") from error
+            # A timeout has no message of its own, so name the error type instead of leaving the log line blank
+            # (an exception object is always true, so test its text).
+            raise KryptexConnectionError(f"No valid answer from the bridge: {str(error) or type(error).__name__}") from error
         if not isinstance(body, dict):
             raise KryptexConnectionError("The bridge returned an unexpected answer.")
         return body
