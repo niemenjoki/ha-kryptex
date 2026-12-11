@@ -28,6 +28,11 @@ VENDORS = {"amd": "AMD", "nvidia": "NVIDIA", "intel": "Intel"}
 HAS_VIA_DEVICE_ID = "via_device_id" in DeviceInfo.__annotations__
 
 
+def _as_fields(info: DeviceInfo) -> dict[str, Any]:
+    """Set DeviceInfo fields as keyword arguments (a dataclass from Home Assistant 2026.12, a dict before)."""
+    return info.as_dict() if hasattr(info, "as_dict") else dict(info)
+
+
 def kryptex_device_info(coordinator: KryptexCoordinator) -> DeviceInfo:
     """The Kryptex device itself (one per bridge)."""
     entry = coordinator.config_entry
@@ -46,7 +51,7 @@ def link_to_kryptex(coordinator: KryptexCoordinator) -> dict:
     if not HAS_VIA_DEVICE_ID:
         return {"via_device": (DOMAIN, entry.entry_id)}
     hub = dr.async_get(coordinator.hass).async_get_or_create(
-        config_entry_id=entry.entry_id, **kryptex_device_info(coordinator)
+        config_entry_id=entry.entry_id, **_as_fields(kryptex_device_info(coordinator))
     )
     return {"via_device_id": hub.id}
 

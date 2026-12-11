@@ -9,7 +9,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant_custom_component.common import async_fire_time_changed
+from pytest_homeassistant.common import async_fire_time_changed
 
 from custom_components.kryptex import async_remove_config_entry_device
 from custom_components.kryptex.const import DOMAIN
@@ -99,9 +99,9 @@ async def test_new_device_is_added_and_missing_one_can_be_removed(hass, aioclien
     assert state(hass, "sensor.nvidia_geforce_rtx_3060_temperature").state == "72.0"
     assert state(hass, f"sensor.{GPU}_temperature").state == STATE_UNAVAILABLE
     registry = dr.async_get(hass)
-    old = registry.async_get_device(identifiers={(DOMAIN, f"{config_entry.entry_id}_2")})
-    new = registry.async_get_device(identifiers={(DOMAIN, f"{config_entry.entry_id}_4")})
-    main = registry.async_get_device(identifiers={(DOMAIN, config_entry.entry_id)})
+    old = registry.async_get_device_by_identifier((DOMAIN, f"{config_entry.entry_id}_2"), config_entry.entry_id)
+    new = registry.async_get_device_by_identifier((DOMAIN, f"{config_entry.entry_id}_4"), config_entry.entry_id)
+    main = registry.async_get_device_by_identifier((DOMAIN, config_entry.entry_id), config_entry.entry_id)
     assert await async_remove_config_entry_device(hass, config_entry, old) is True
     assert await async_remove_config_entry_device(hass, config_entry, new) is False
     assert await async_remove_config_entry_device(hass, config_entry, main) is False

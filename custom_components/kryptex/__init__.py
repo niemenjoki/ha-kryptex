@@ -24,11 +24,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: KryptexConfigEntry) -> b
     await coordinator.async_refresh()
     entry.runtime_data = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
-    entry.async_on_unload(entry.add_update_listener(_options_updated))
+    entry.async_on_unload(entry.add_update_listener(_entry_updated))
     return True
 
 
-async def _options_updated(hass: HomeAssistant, entry: KryptexConfigEntry) -> None:
+async def _entry_updated(hass: HomeAssistant, entry: KryptexConfigEntry) -> None:
+    """A changed address, key or option: the only reload of a loaded entry (reauth and reconfigure rely on it)."""
     await hass.config_entries.async_reload(entry.entry_id)
 
 

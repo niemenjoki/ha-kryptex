@@ -3,6 +3,10 @@ name: Validate
 on:
   push:
   pull_request:
+  # Weekly, so that a new Home Assistant release is tested without a push.
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
 
 jobs:
   hassfest:
@@ -24,8 +28,9 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.13"
-      - run: pip install pytest-homeassistant-custom-component
+          python-version: "3.14"
+      # Home Assistant's own test package; its version follows the latest Home Assistant release.
+      - run: pip install pytest-homeassistant
       - run: pytest
       - run: python -m unittest discover -s bridge/tests
 

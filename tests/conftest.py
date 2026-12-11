@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from homeassistant.const import CONF_API_KEY, CONF_HOST, CONF_PORT
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.kryptex.const import DOMAIN
 
@@ -26,11 +26,12 @@ def make_entry(options: dict | None = None) -> MockConfigEntry:
     )
 
 
-@pytest.fixture(autouse=True)
-def auto_enable_custom_integrations(enable_custom_integrations):
-    yield
-
-
 @pytest.fixture
 def config_entry():
     return make_entry()
+
+
+@pytest.fixture
+def hass_config_dir(hass_tmp_config_dir):
+    """The coordinator saves its samples: a temporary directory for each test, not tests/testing_config."""
+    return hass_tmp_config_dir

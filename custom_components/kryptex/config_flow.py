@@ -8,7 +8,13 @@ from typing import Any
 import voluptuous as vol
 
 from homeassistant.components.sensor import SensorDeviceClass
-from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult, OptionsFlow
+from homeassistant.config_entries import (
+    SOURCE_RECONFIGURE,
+    ConfigEntry,
+    ConfigFlow,
+    ConfigFlowResult,
+    OptionsFlow,
+)
 from homeassistant.const import CONF_API_KEY, CONF_HOST, CONF_PORT
 from homeassistant.core import callback
 from homeassistant.helpers import selector
@@ -77,6 +83,20 @@ class KryptexConfigFlow(ConfigFlow, domain=DOMAIN):
             step_id="user", data_schema=self.add_suggested_values_to_schema(USER_SCHEMA, user_input), errors=errors
         )
 
+    def _update_and_abort(self, entry: ConfigEntry, **changes: Any) -> ConfigFlowResult:
+        """Save the changes and reload the entry once.
+
+        The update listener reloads a loaded entry that changed. An entry that is not loaded (e.g. setup failed on
+        the key) has no listener, and an unchanged one does not call it: those are reloaded here. The listener is
+        looked up first, as it may already have unloaded the entry when the update returns.
+        """
+        has_listener = bool(entry.update_listeners)
+        if not self.hass.config_entries.async_update_entry(entry, **changes) or not has_listener:
+            self.hass.config_entries.async_schedule_reload(entry.entry_id)
+        return self.async_abort(
+            reason="reconfigure_successful" if self.source == SOURCE_RECONFIGURE else "reauth_successful"
+        )
+
     async def async_step_reconfigure(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """New address or port of the bridge, e.g. after the PC got a new address. The API key may stay empty."""
         entry = self._get_reconfigure_entry()
@@ -92,7 +112,7 @@ class KryptexConfigFlow(ConfigFlow, domain=DOMAIN):
             if unique_id != entry.unique_id:
                 self._abort_if_unique_id_configured()
             if (error := await self._validate(data)) is None:
-                return self.async_update_reload_and_abort(entry, unique_id=unique_id, data=data)
+                return self._update_and_abort(entry, unique_id=unique_id, data=data)
             errors["base"] = error
         suggested = {CONF_HOST: entry.data[CONF_HOST], CONF_PORT: entry.data[CONF_PORT], **(user_input or {})}
         suggested.pop(CONF_API_KEY, None)
@@ -111,7 +131,7 @@ class KryptexConfigFlow(ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             data = {**entry.data, CONF_API_KEY: user_input[CONF_API_KEY]}
             if (error := await self._validate(data)) is None:
-                return self.async_update_reload_and_abort(entry, data=data)
+                return self._update_and_abort(entry, data=data)
             errors["base"] = error
         return self.async_show_form(
             step_id="reauth_confirm", data_schema=vol.Schema({vol.Required(CONF_API_KEY): str}), errors=errors

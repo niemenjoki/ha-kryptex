@@ -90,9 +90,9 @@ Do these on the mining PC, signed in as the Windows user who runs Kryptex:
 
 1. Open the [latest release](https://github.com/niemenjoki/ha-kryptex/releases/latest) and under **Assets** click
    **Source code (zip)**. This bridge matches the integration version that HACS installs.
-2. In your Downloads folder, right-click the file, for example `ha-kryptex-1.0.1.zip` → **Extract All** →
+2. In your Downloads folder, right-click the file, for example `ha-kryptex-1.0.2.zip` → **Extract All** →
    **Extract**.
-3. Open the extracted folder and inside it the `bridge` folder. Windows may put a second `ha-kryptex-1.0.1` folder
+3. Open the extracted folder and inside it the `bridge` folder. Windows may put a second `ha-kryptex-1.0.2` folder
    inside the first one: open it too.
 4. Double-click **`install.cmd`**. Windows asks for administrator rights (needed for the firewall rule and for
    starting and closing Kryptex, which runs as administrator): click Yes.
@@ -104,7 +104,7 @@ Lost the address, port or key? Run `install.cmd` again: it shows them again and 
 kept).
 
 If you use git: `git clone https://github.com/niemenjoki/ha-kryptex`, check out the release you installed in HACS
-(for example `git checkout v1.0.1`) and run `bridge\install.cmd`. To update, `git fetch --tags` and check out the
+(for example `git checkout v1.0.2`) and run `bridge\install.cmd`. To update, `git fetch --tags` and check out the
 new release tag.
 
 To update the bridge later, download the new release's **Source code (zip)** and run `install.cmd` again. The API
@@ -338,13 +338,15 @@ integration options. The automation does nothing while the PC is off or the Kryp
 
 ## Development
 
+Needs Python 3.14.
+
 ```sh
-pip install pytest-homeassistant-custom-component
+pip install pytest-homeassistant
 pytest                                       # integration and examples, with saved bridge answers in tests/fixtures
 python -m unittest discover -s bridge/tests  # bridge, against a synthetic database and a fake Kryptex service
 ```
 
-The tests run with the Home Assistant version of pytest-homeassistant-custom-component; the integration is used with Kryptex 5.10.7 and Home Assistant 2026.10.
+The tests run with the Home Assistant version of pytest-homeassistant; the integration is used with Kryptex 5.10.7 and Home Assistant 2026.12.
 
 ## License
 
